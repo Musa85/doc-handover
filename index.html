@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' data: blob:; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; form-action 'none'">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#0b6b3a">
+<title>تسليم المستندات</title><link rel="icon" href="icon.png"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><h1>تسليم المستندات</h1><button id="mute"></button><span id="count">0 مستند</span></header>
+<main>
+<section id="cam">
+  <video id="video" playsinline muted autoplay></video>
+  <div id="frame" hidden></div>
+  <div id="flash" aria-hidden="true"><strong></strong><b dir="ltr"></b><span></span></div>
+  <button id="torch" hidden>الإضاءة</button>
+  <div id="idle"><p>صوب الإطار على المربع العلوي يسار السند، ويلتقط وحده بلا ضغط.</p><button id="start" class="main">شغل الكاميرا</button></div>
+</section>
+<p id="status" role="status" aria-live="polite">جاهز</p>
+<div class="row"><button id="stop" hidden>إيقاف الكاميرا</button><label class="btn">من صور<input id="photos" type="file" accept="image/*" multiple></label><button id="manual">+ إدخال يدوي</button></div>
+<section>
+  <div class="bar"><h2>القائمة</h2><select id="sort" aria-label="الترتيب"><option value="scan">حسب التصوير</option><option value="asc">من الأصغر للأكبر</option><option value="desc">من الأكبر للأصغر</option></select></div>
+  <p id="hint" hidden>المس أي رقم لتعديله أو حذفه.</p>
+  <ol id="list"></ol><p id="empty">ما فيه مستندات إلى الآن.</p>
+  <button id="reset" class="danger">مسح الجدول والبدء من جديد</button>
+</section>
+<details id="info"><summary>بيانات النموذج</summary><div class="grid">
+<label>الإدارة<input name="dept"></label><label>القسم<input name="section"></label>
+<label>نوع المستند<input name="kind" list="kinds"><datalist id="kinds"><option value="قيود"><option value="فواتير"></datalist></label>
+<label>التاريخ<input name="date" type="date"></label>
+<label>اسم الموظف<input name="name"></label><label>رقم الموظف<input name="emp" inputmode="numeric"></label>
+<label>التحويلة<input name="ext" inputmode="numeric"></label></div></details>
+</main>
+<footer><button id="xlsx" class="main">Excel</button><button id="pdf" class="main">PDF</button></footer>
+<dialog id="dlg"><form method="dialog"><h2></h2><img alt="صورة السند" hidden><label id="fNo">رقم المستند<input id="dNo" inputmode="numeric" autocomplete="off" dir="ltr"></label><label id="fDate">تاريخ الترحيل<input id="dDate" type="date"></label><label id="fNote">ملاحظة<input id="dNote"></label><p id="dErr"></p><div class="row"><button type="button" id="dOk" class="main">حفظ</button><button type="button" id="dDel" class="danger">حذف</button><button value="x">إلغاء</button></div></form></dialog>
+<script src="vendor/tesseract.min.js"></script><script src="core.js"></script><script src="export.js"></script><script src="app.js"></script>
+</body></html>
