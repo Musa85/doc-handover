@@ -32,5 +32,12 @@ function clean(px,W,H,maxW,maxH){
   let best=-1,ang=0;for(let a=-12;a<=12;a+=.5){const s=Math.sin(a*Math.PI/180),c=Math.cos(a*Math.PI/180),bin=new Map();let v=0;for(let i=0;i<pts.length;i+=2){const k=Math.round((pts[i+1]*c-pts[i]*s)/4);bin.set(k,(bin.get(k)||0)+1)}for(const n of bin.values())v+=n*n;if(v>best){best=v;ang=a}}
   for(let i=0;i<N;i++){px[i*4]=px[i*4+1]=px[i*4+2]=b[i]?0:255;px[i*4+3]=255}
   return ang}
-g.Core={clean,parse,valid,sorted};
+// مكان المربع في الصورة: من كلمات العناوين Document (ثلاث مرات) و Posting. يكفي سطران منها
+function locate(words){
+  const k=words.filter(w=>/^\W*([dp]?[o0]cum|post[il1]n)/i.test(w.text));if(k.length<2)return null;
+  const h=k.map(w=>w.bbox.y1-w.bbox.y0).sort((a,b)=>a-b)[k.length>>1],xs=k.map(w=>w.bbox.x0).sort((a,b)=>a-b),x=xs[xs.length>>1];
+  const c=k.filter(w=>Math.abs(w.bbox.x0-x)<h*3);if(c.length<2)return null; // عناوين المربع تحت بعضها، بخلاف Document Header في اليمين
+  const y0=Math.min(...c.map(w=>w.bbox.y0)),y1=Math.max(...c.map(w=>w.bbox.y1)),post=c.some(w=>/post/i.test(w.text));
+  return {x:x-h*1.5,y:y0-h*4,w:h*22,h:y1-y0+h*(post?6:11),text:h}}
+g.Core={clean,locate,parse,valid,sorted};
 })(typeof window==='undefined'?globalThis:window);

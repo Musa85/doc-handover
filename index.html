@@ -12,11 +12,12 @@
   <div id="frame" hidden></div>
   <div id="flash" aria-hidden="true"><strong></strong><b dir="ltr"></b><span></span></div>
   <button id="torch" hidden>الإضاءة</button>
-  <div id="idle"><p>صوب الإطار على المربع العلوي يسار السند، ويلتقط وحده بلا ضغط.</p><button id="start" class="main">شغل الكاميرا</button></div>
+  <select id="cams" aria-label="الكاميرا" hidden></select>
+  <div id="idle"><p id="tip">صوب الإطار على المربع العلوي يسار السند، ويلتقط وحده بلا ضغط.</p><button id="start" class="main">شغل الكاميرا</button></div>
 </section>
 <p id="status" role="status" aria-live="polite">جاهز</p>
 <div class="row"><button id="stop" hidden>إيقاف الكاميرا</button><label class="btn">من صور<input id="photos" type="file" accept="image/*" multiple></label><button id="manual">+ إدخال يدوي</button></div>
-<section>
+<section id="table">
   <div class="bar"><h2>القائمة</h2><select id="sort" aria-label="الترتيب"><option value="scan">حسب التصوير</option><option value="asc">من الأصغر للأكبر</option><option value="desc">من الأكبر للأصغر</option></select><button id="reset" class="danger">مسح الجدول</button></div>
   <p id="hint" hidden>المس أي رقم لتعديله أو حذفه.</p>
   <ol id="list"></ol><p id="empty">ما فيه مستندات إلى الآن.</p>

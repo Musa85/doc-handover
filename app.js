@@ -22,31 +22,48 @@ function add(no,img,date=''){
 // ---- OCR
 let worker;const engine=()=>worker??=(async()=>{const base=new URL('vendor/',location.href).href;const w=await Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,workerBlobURL:false});return w})().catch(e=>{worker=null;throw e});
 let psm;async function read(c,mode){const w=await engine();if(psm!==mode){await w.setParameters({tessedit_pageseg_mode:mode});psm=mode}return parse((await w.recognize(c)).data.text)}
-function prep(c,fw,fh){const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),a=Core.clean(d.data,c.width,c.height,c.width*fw,c.height*fh);const t=document.createElement('canvas'),o=document.createElement('canvas');for(const k of [t,o]){k.width=c.width;k.height=c.height}t.getContext('2d').putImageData(d,0,0);const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.translate(o.width/2,o.height/2);y.rotate(-a*Math.PI/180);y.drawImage(t,-o.width/2,-o.height/2);return o}
+function prep(c,fw,fh){const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),a=Core.clean(d.data,c.width,c.height,c.width*fw,c.height*fh);const t=document.createElement('canvas'),o=document.createElement('canvas');for(const k of [t,o]){k.width=c.width;k.height=c.height}t.getContext('2d').putImageData(d,0,0);const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.translate(o.width/2,o.height/2);y.rotate(-a*Math.PI/180);y.drawImage(t,-o.width/2,-o.height/2);o.angle=a*Math.PI/180;return o}
+// اللابتوب على مرحلتين: يجد كلمات العناوين في اللقطة كاملة، ثم يقص المربع وحده من الصورة الأصلية ويكبره ويقرأه
+let tries=0; // كل محاولتين بمقاس أكبر، للورقة البعيدة
+async function find(c){const w=await engine();if(psm!=='11'){await w.setParameters({tessedit_pageseg_mode:'11'});psm='11'}
+  const small=draw(c,0,0,c.width,c.height,tries++%4<2?Math.min(c.width,1300):1800),p=prep(small,.2,.35),d=(await w.recognize(p,{},{text:true,blocks:true})).data;
+  const words=(d.blocks||[]).flatMap(b=>b.paragraphs.flatMap(q=>q.lines.flatMap(l=>l.words))),z=Core.locate(words);if(!z)return null;
+  const k=c.width/small.width;return {x:z.x*k,y:z.y*k,w:z.w*k,h:z.h*k,angle:p.angle}}
+function cut(c,z){const o=document.createElement('canvas');o.width=1300;o.height=Math.round(1300*z.h/z.w);const x=o.getContext('2d'),k=1300/z.w;x.fillStyle='#ddd';x.fillRect(0,0,o.width,o.height);x.imageSmoothingQuality='high';
+  x.scale(k,k);x.translate(-z.x,-z.y);x.translate(c.width/2,c.height/2);x.rotate(-z.angle);x.drawImage(c,-c.width/2,-c.height/2);return o}
 function draw(src,sx,sy,sw,sh,w){const c=document.createElement('canvas');c.width=w;c.height=Math.round(w*sh/sw);const x=c.getContext('2d');x.drawImage(src,sx,sy,sw,sh,0,0,c.width,c.height);return c}
 const thumb=c=>draw(c,0,0,c.width,c.height,360).toDataURL('image/jpeg',.5);
 // ---- الكاميرا
-const v=$('#video');let stream,run=0,last=null,seen=0,vote=null,votes=0,dates=[],lock;
+// اللابتوب: شاشته المنحنية ترى الورقة مقلوبة، فنجرب الاتجاهين ونثبت على الذي نجح
+const desk=!matchMedia('(pointer:coarse)').matches;document.body.classList.toggle('desk',desk);let rot=desk&&st.rot?1:0;
+if(desk)$('#tip').textContent='احن الشاشة ومرر السند تحت الكاميرا، أو ارفعه أمامها. يعرف مكان الرقم والتاريخ وحده، ولو كانت الورقة مقلوبة.';
+const GAP=desk?2500:1200;
+function turn(c){const o=document.createElement('canvas');o.width=c.width;o.height=c.height;const x=o.getContext('2d');x.translate(c.width,c.height);x.rotate(Math.PI);x.drawImage(c,0,0);return o}
+async function listCams(){const l=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'),s=$('#cams');s.hidden=!desk||l.length<2;s.replaceChildren(...l.map((d,i)=>new Option(d.label||'كاميرا '+(i+1),d.deviceId)));s.value=stream?.getVideoTracks()[0].getSettings().deviceId||''}
+$('#cams').onchange=e=>{st.cam=e.target.value;save();stop();start()};
+const v=$('#video');let stream,run=0,last=null,seen=0,zone=null,far=0,vote=null,votes=0,dates=[],lock;
 function crop(){ // نفس الإطار الظاهر على الشاشة، بعد حساب object-fit: cover
-  const r=v.getBoundingClientRect(),f=$('#frame').getBoundingClientRect(),k=Math.max(r.width/v.videoWidth,r.height/v.videoHeight),ox=(v.videoWidth*k-r.width)/2,oy=(v.videoHeight*k-r.height)/2;
-  const sw=f.width/k;return draw(v,(f.left-r.left+ox)/k,(f.top-r.top+oy)/k,sw,f.height/k,Math.round(Math.min(1300,Math.max(900,sw))))}
+  const r=v.getBoundingClientRect(),f=$('#frame').getBoundingClientRect(),k=Math[desk?'min':'max'](r.width/v.videoWidth,r.height/v.videoHeight),ox=(v.videoWidth*k-r.width)/2,oy=(v.videoHeight*k-r.height)/2;
+  const sw=f.width/k;return draw(v,(f.left-r.left+ox)/k,(f.top-r.top+oy)/k,sw,f.height/k,Math.round(desk?sw:Math.min(1300,Math.max(900,sw))))}
 async function start(){
   if(!navigator.mediaDevices?.getUserMedia)return say('الكاميرا المباشرة تحتاج رابط https. استعمل «من صور»','err');
   try{ac??=new AudioContext();ac.resume()}catch{} // الجوال لا يسمح بالصوت إلا إذا بدأ من ضغطة زر
   $('#start').disabled=true;say('جاري تجهيز القارئ…');
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});v.srcObject=stream;await v.play();await engine()}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{...(desk?st.cam&&{deviceId:{ideal:st.cam}}:{facingMode:{ideal:'environment'}}),width:{ideal:1920},height:{ideal:1080}}});v.srcObject=stream;await v.play();await engine()}
   catch(e){stop();return say(e.name==='NotAllowedError'?'اسمح للكاميرا من إعدادات المتصفح ثم حاول':'تعذر التشغيل: '+(e.message||e),'err')}
+  listCams().catch(()=>{});v.classList.toggle('flip',!!rot);
   $('#idle').hidden=true;$('#frame').hidden=$('#stop').hidden=false;
   const t=stream.getVideoTracks()[0];$('#torch').hidden=!t.getCapabilities?.().torch;t.applyConstraints?.({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
-  navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{});say('صوب على المربع العلوي يسار السند');loop(++run)}
-function stop(){run++;stream?.getTracks().forEach(t=>t.stop());stream=null;lock?.release?.();$('#idle').hidden=false;$('#start').disabled=false;$('#frame').hidden=$('#stop').hidden=$('#torch').hidden=true;last=vote=null}
+  navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{});say(desk?'مرر السند أمام الكاميرا':'صوب على المربع العلوي يسار السند');loop(++run)}
+function stop(){run++;stream?.getTracks().forEach(t=>t.stop());stream=null;lock?.release?.();$('#idle').hidden=false;$('#start').disabled=false;$('#frame').hidden=$('#stop').hidden=$('#torch').hidden=$('#cams').hidden=true;last=vote=zone=null}
 async function loop(id){
   while(id===run){
     if(document.hidden||$('#dlg').open||$('#miss').open||!v.videoWidth){await new Promise(r=>setTimeout(r,250));continue}
-    const c=crop();let r;try{r=await read(prep(c,.2,.35),'6')}catch(e){stop();return say('توقف القارئ، شغل الكاميرا من جديد','err')}
+    let c=crop();if(rot)c=turn(c);let r=null;try{if(!desk)r=await read(prep(c,.2,.35),'6');else{zone??=await find(c);if(zone){const z=cut(c,zone);r=await read(prep(z,.2,.35),'6');if(r){c=z;far=0}else{zone=null;if(++far>=3)say('قرب الورقة من الكاميرا قليلًا')}}}}catch(e){stop();return say('توقف القارئ، شغل الكاميرا من جديد','err')}
     if(id!==run)return;
-    if(!r){if(Date.now()-seen>1200){last=vote=null;$('#frame').className=''}await new Promise(r=>setTimeout(r,30));continue}
-    seen=Date.now();if(r.no===last)continue;
+    if(!r){if(Date.now()-seen>GAP){last=vote=null;$('#frame').className='';if(desk)rot=1-rot}await new Promise(r=>setTimeout(r,30));continue}
+    seen=Date.now();if(desk&&r.date){v.classList.toggle('flip',!!rot);if(+!!st.rot!==rot){st.rot=rot;save()}}
+    if(r.no===last)continue;
     if(vote!==r.no){vote=r.no;votes=0;dates=[]}votes++;if(r.date)dates.push(r.date);
     if(votes<2)continue; // الرقم والتاريخ كلاهما بقراءتين متطابقتين، ولا ينزل أحدهما دون الآخر
     const date=dates.find((d,i)=>dates.indexOf(d)!==i),dup=st.items.some(x=>x.no===r.no);
