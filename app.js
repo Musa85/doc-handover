@@ -14,7 +14,7 @@ function mute(){const b=$('#mute');b.textContent=st.mute?'الصوت مكتوم'
 let ft;function flash(ok,no,line,t=1300){const f=$('#flash');f.querySelector('strong').textContent=ok?'✓ تمت الإضافة':'مكرر';f.querySelector('b').textContent=no;f.querySelector('span').textContent=line;f.className='on '+(ok?'ok':'dup');clearTimeout(ft);ft=setTimeout(()=>f.classList.remove('on'),t)}
 function render(){
   const l=sorted(st.items,st.sort),ul=$('#list');ul.replaceChildren(...l.map((it,i)=>{const li=document.createElement('li'),b=document.createElement('button'),n=document.createElement('i'),d=document.createElement('b'),s=document.createElement('small');n.textContent=i+1;d.textContent=it.no;s.textContent=it.note||(it.date||'').split('-').reverse().join('/');b.append(n,d,s);b.onclick=()=>edit(it);b.oncontextmenu=e=>{e.preventDefault();edit(it)};li.append(b);return li}));
-  $('#count').textContent=st.items.length+' مستند';$('#empty').hidden=!!l.length;$('#hint').hidden=!l.length;$('#sort').value=st.sort;$('#xlsx').disabled=$('#pdf').disabled=!l.length;
+  $('#count').textContent=st.items.length+' مستند';$('#empty').hidden=!!l.length;$('#hint').hidden=$('#reset').hidden=!l.length;$('#sort').value=st.sort;$('#xlsx').disabled=$('#pdf').disabled=!l.length;
 }
 const pos=no=>sorted(st.items,st.sort).findIndex(x=>x.no===no)+1;
 function add(no,img,date=''){

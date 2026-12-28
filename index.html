@@ -17,10 +17,9 @@
 <p id="status" role="status" aria-live="polite">جاهز</p>
 <div class="row"><button id="stop" hidden>إيقاف الكاميرا</button><label class="btn">من صور<input id="photos" type="file" accept="image/*" multiple></label><button id="manual">+ إدخال يدوي</button></div>
 <section>
-  <div class="bar"><h2>القائمة</h2><select id="sort" aria-label="الترتيب"><option value="scan">حسب التصوير</option><option value="asc">من الأصغر للأكبر</option><option value="desc">من الأكبر للأصغر</option></select></div>
+  <div class="bar"><h2>القائمة</h2><select id="sort" aria-label="الترتيب"><option value="scan">حسب التصوير</option><option value="asc">من الأصغر للأكبر</option><option value="desc">من الأكبر للأصغر</option></select><button id="reset" class="danger">مسح الجدول</button></div>
   <p id="hint" hidden>المس أي رقم لتعديله أو حذفه.</p>
   <ol id="list"></ol><p id="empty">ما فيه مستندات إلى الآن.</p>
-  <button id="reset" class="danger">مسح الجدول والبدء من جديد</button>
 </section>
 <details id="info"><summary>بيانات النموذج</summary><div class="grid">
 <label>الإدارة<input name="dept"></label><label>القسم<input name="section"></label>
