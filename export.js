@@ -6,7 +6,7 @@ const lines=h=>[`الإدارة : ${h.dept}     القسم : ${h.section}     ن
 const SIGN=['استلام موظف الأرشيف',`الاسم : ${DOTS}     رقم الموظف : ${DOTS}`,`التاريخ : ${DOTS}     التوقيع : ${DOTS}`];
 const COLS=['الرقم','رقم المستند','التاريخ','ملاحظة'];
 const load=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(Error('تعذر تحميل مكتبة Excel'));document.head.append(s)});
-const LOGO=''; // مسار شعار اختياري
+const LOGO='logo.png';
 async function logo(){if(!LOGO)return null;try{const r=await fetch(LOGO);return r.ok?await r.blob():null}catch{return null}}
 async function xlsx(items,h){
   if(!window.ExcelJS) await load('vendor/exceljs.min.js');
