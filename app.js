@@ -3,7 +3,6 @@ const $=s=>document.querySelector(s),{parse,valid,sorted}=Core,KEY='handover-v1'
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 let st={items:[],sort:'scan',head:{dept:'المالية',section:'',kind:'',name:'',emp:'',ext:'',date:today()}};
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o?.items)st={...st,...o,head:{...st.head,...o.head}}}catch{}
-if(!st.items.length)st.head.date=today();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch{ // امتلأت الذاكرة: نستغني عن الصور لا عن الأرقام
   try{localStorage.setItem(KEY,JSON.stringify({...st,items:st.items.map(({img,...r})=>r)}))}catch{say('تعذر الحفظ على الجهاز، صدر الملف الآن','err')}}}
 function say(t,c=''){const s=$('#status');s.textContent=t;s.className=c}
@@ -43,7 +42,7 @@ async function start(){
 function stop(){run++;stream?.getTracks().forEach(t=>t.stop());stream=null;lock?.release?.();$('#idle').hidden=false;$('#start').disabled=false;$('#frame').hidden=$('#stop').hidden=$('#torch').hidden=true;last=vote=null}
 async function loop(id){
   while(id===run){
-    if(document.hidden||$('#dlg').open||!v.videoWidth){await new Promise(r=>setTimeout(r,250));continue}
+    if(document.hidden||$('#dlg').open||$('#miss').open||!v.videoWidth){await new Promise(r=>setTimeout(r,250));continue}
     const c=crop();let r;try{r=await read(prep(c,.2,.35),'6')}catch(e){stop();return say('توقف القارئ، شغل الكاميرا من جديد','err')}
     if(id!==run)return;
     if(!r){if(Date.now()-seen>1200){last=vote=null;$('#frame').className=''}await new Promise(r=>setTimeout(r,30));continue}
@@ -65,7 +64,7 @@ const dlg=$('#dlg');let cur;
 function edit(it){if(dlg.open)return;cur=it;dlg.querySelector('h2').textContent=it?'تعديل المستند':'إدخال يدوي';$('#dNo').value=it?.no||'';$('#dNote').value=it?.note||'';$('#dDate').value=it?.date||'';$('#dErr').textContent='';$('#dDel').hidden=!it;const i=dlg.querySelector('img');i.hidden=!it?.img;if(it?.img)i.src=it.img;$('#fNo').hidden=$('#fDate').hidden=$('#fNote').hidden=false;$('#dOk').textContent='حفظ';mode='edit';dlg.showModal()}
 let mode='edit';
 $('#dOk').onclick=()=>{
-  if(mode==='reset'){st.items=[];st.head.date=today();last=null;save();fill();render();dlg.close();return say('بدأ تسليم جديد')}
+  if(mode==='reset'){st.items=[];st.dateSet=false;st.head.date=today();last=null;save();fill();render();dlg.close();return say('بدأ تسليم جديد')}
   const no=$('#dNo').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s/g,'');
   if(!valid(no))return $('#dErr').textContent='الرقم لازم يكون 9 أو 10 خانات';
   const d=st.items.find(x=>x.no===no&&x!==cur);if(d)return $('#dErr').textContent=`مكرر: موجود برقم ${pos(no)}`;
@@ -79,12 +78,21 @@ async function out(kind){const b=$('#'+kind);b.disabled=true;try{
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);say('تم تجهيز الملف','ok')
 }catch(e){say('تعذر التصدير: '+e.message,'err')}finally{b.disabled=false}}
-$('#xlsx').onclick=()=>out('xlsx');$('#pdf').onclick=()=>out('pdf');
-const inputs=[...document.querySelectorAll('#info input')];function fill(){inputs.forEach(i=>i.value=st.head[i.name]||'')}inputs.forEach(i=>i.oninput=()=>{st.head[i.name]=i.value;save()});
+const inputs=[...document.querySelectorAll('#info input')];
+// تنبيه قبل التصدير إذا بقيت خانة فارغة في بيانات النموذج
+const miss=$('#miss');let want;const blank=()=>inputs.filter(i=>!i.value.trim());
+function ask(kind){freshDate();const b=blank();if(!b.length)return out(kind);want=kind;miss.querySelector('p').textContent='لم تعبأ: '+b.map(i=>i.closest('label').firstChild.textContent.trim()).join('، ')+'.';miss.showModal()}
+$('#xlsx').onclick=()=>ask('xlsx');$('#pdf').onclick=()=>ask('pdf');
+$('#missGo').onclick=()=>{miss.close();out(want)};
+$('#missFill').onclick=()=>{miss.close();$('#info').open=true;const i=blank()[0];i?.focus({preventScroll:true});i?.scrollIntoView({block:'center'})};
+// تاريخ النموذج = يوم التصدير، ما لم يغيره الزميل بيده. ومسح الجدول يرجعه تلقائيًا
+function freshDate(){if(st.dateSet||st.head.date===today())return;st.head.date=today();save();fill()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)freshDate()});
+function fill(){inputs.forEach(i=>i.value=st.head[i.name]||'')}inputs.forEach(i=>i.oninput=()=>{st.head[i.name]=i.value;if(i.name==='date')st.dateSet=!!i.value;save()});
 $('#sort').onchange=e=>{st.sort=e.target.value;save();render()};$('#start').onclick=start;$('#stop').onclick=()=>{stop();say('توقفت الكاميرا')};$('#manual').onclick=()=>edit(null);
 $('#photos').onchange=async e=>{const f=[...e.target.files];e.target.value='';if(f.length)await photos(f)};
 let light=false;$('#torch').onclick=()=>stream?.getVideoTracks()[0].applyConstraints({advanced:[{torch:light=!light}]}).catch(()=>{});
 $('#mute').onclick=()=>{st.mute=!st.mute;save();mute();if(!st.mute)beep(true)};mute();
-fill();render();if(!st.head.name)$('#info').open=true;
+freshDate();fill();render();if(!st.head.name)$('#info').open=true;
 navigator.serviceWorker?.register('sw.js').catch(()=>{});
 })();
