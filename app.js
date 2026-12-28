@@ -19,27 +19,44 @@ const pos=no=>sorted(st.items,st.sort).findIndex(x=>x.no===no)+1;
 function add(no,img,date=''){
   if(st.items.some(x=>x.no===no)){say(`مكرر: ${no} موجود برقم ${pos(no)}`,'dup');flash(false,no,`موجود برقم ${pos(no)}`,1800);beep(false);return false}
   const it={no,img,date,note:''};st.items.push(it);emit('add',it);save();render();say(`تمت إضافة ${no}`,'ok');flash(true,no,`${date?date.split('-').reverse().join('/')+' · ':''}العدد ${st.items.length}`);beep(true);return true}
-// ---- الربط بالكمبيوتر: الجوال يرسل، والكمبيوتر يستقبل ويؤكد. وما لم يؤكد يبقى في st.out ويعاد إرساله
-let link,pair;const PAIR='handover-pair',uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join('');
-function emit(op,it){it.id??=uid();if(!st.phone)return;(st.out??=[]).push({k:uid(),op,id:it.id,no:it.no,date:it.date||'',note:it.note||''});flush()}
-function flush(){if(link?.peer&&st.out?.length)link.send({ops:st.out.slice(0,20)}).catch(()=>{})}
-function banner(on,peer){const b=$('#link'),n=st.out?.length||0;b.hidden=!pair||(!st.phone&&$('#qr').open);b.classList.toggle('off',!peer);b.querySelector('span').textContent=st.phone?(peer?(n?`يرسل للكمبيوتر… باقي ${n}`:'مرتبط بالكمبيوتر'):`الكمبيوتر غير متصل${n?`، ${n} تنتظر الإرسال`:''}`):(peer?'الجوال مرتبط، صور السندات منه':on?'الجوال غير متصل':'يعيد الاتصال…')}
+// ---- الربط بالكمبيوتر. جدول الكمبيوتر هو الأساس، والجوال مرآة له:
+// الجوال يرسل عملياته، وما لم يؤكد يبقى في st.out ويعاد. والكمبيوتر يرسل جدوله كاملًا عند الاتصال وعند أي تغيير فيه.
+// قائمة الجوال السابقة تحفظ في st.own وترجع بعد الفصل
+let link,pair,snapT,parts;const PAIR='handover-pair',LIFE=12*36e5,uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join('');
+function emit(op,it){it.id??=uid();if(!st.phone)return mirror();(st.out??=[]).push({k:uid(),op,id:it.id,no:it.no,date:it.date||'',note:(it.note||'').slice(0,100)});flush()}
+function flush(){if(link?.peer&&st.phone&&st.out?.length)link.send({ops:st.out.slice(0,20)})}
+function mirror(){if(!link||st.phone)return;clearTimeout(snapT);snapT=setTimeout(snap,60)}
+function snap(){if(!link?.peer||st.phone)return;const v=uid(),out=[[]];let n=0;for(const it of st.items){it.id??=uid();const r=[it.id,it.no,it.date||'',(it.note||'').slice(0,100)],z=60+r[3].length*3;if(n+z>5000){out.push([]);n=0}out.at(-1).push(r);n+=z}save();out.forEach((rows,i)=>link.send({v,i,n:out.length,rows}))}
+function mirrored(m){if(m.i===0)parts=[];parts?.push(m);if(!parts||parts.length!==m.n||parts.some((p,i)=>p.v!==m.v||p.i!==i))return;
+  const old=new Map(st.items.map(x=>[x.id,x])),l=parts.flatMap(p=>p.rows).map(([id,no,date,note])=>({id,no,date,note,img:old.get(id)?.no===no?old.get(id).img:undefined}));parts=null;
+  for(const o of st.out){const i=l.findIndex(x=>x.id===o.id);if(o.op==='del'){if(i>=0)l.splice(i,1)}else if(i>=0)Object.assign(l[i],{no:o.no,date:o.date,note:o.note});else if(o.op==='add'&&!l.some(x=>x.no===o.no))l.push({id:o.id,no:o.no,date:o.date,note:o.note,img:old.get(o.id)?.img})}
+  st.items=l;save();render()}
+function banner(on,peer){const b=$('#link'),n=st.out?.length||0;b.hidden=!pair||(!st.phone&&$('#qr').open);b.classList.toggle('off',!peer);document.body.classList.toggle('linked',!!st.phone);b.querySelector('span').textContent=st.phone?(peer?(n?`يرسل للكمبيوتر… باقي ${n}`:'مرتبط، وهذا جدول الكمبيوتر'):`الكمبيوتر غير متصل${n?`، ${n} تنتظر الإرسال`:''}`):(peer?'الجوال مرتبط، صور السندات منه':on?'الجوال غير متصل':'يعيد الاتصال…')}
 function connect(role,p){link?.close();pair=p;let on=false;
-  link=Link.open(role,p,{state(o,peer){on=o;if(role==='pc'){$('#qrState').textContent=o?'ينتظر الجوال…':'يتصل…';if(peer&&$('#qr').open){$('#qr').close();say('ارتبط الجوال','ok')}}banner(o,peer);if(peer&&role==='phone')flush()},
-    msg(m){if(role==='pc')link.send({ack:m.ops.map(apply)});else{const done=new Map(m.ack.map(a=>[a.k,a]));for(const x of st.out)if(done.get(x.k)?.dup&&x.op==='add')say(`${x.no} موجود في الكمبيوتر من قبل`,'dup');st.out=st.out.filter(x=>!done.has(x.k));save();banner(true,link.peer);flush()}},
+  link=Link.open(role,p,{state(o,peer){on=o;if(role==='pc'){$('#qrState').textContent=o?'ينتظر الجوال…':'يتصل…';if(peer){snap();if($('#qr').open){$('#qr').close();say('ارتبط الجوال','ok')}}}banner(o,peer);if(peer)flush()},
+    msg(m){if(role==='pc'){if(!Array.isArray(m.ops))return;const ack=m.ops.map(apply);link.send({ack});if(ack.some(a=>a.dup))snap();return}
+      if(m.rows)return mirrored(m);
+      const done=new Map(m.ack.map(a=>[a.k,a]));for(const x of st.out)if(done.get(x.k)?.dup&&x.op==='add'){st.items=st.items.filter(i=>i.id!==x.id);say(`${x.no} موجود في الكمبيوتر من قبل`,'dup')}
+      st.out=st.out.filter(x=>!done.has(x.k));save();render();banner(true,link.peer);flush()},
     replaced(){unlink();say(role==='pc'?'فتح الربط في صفحة أخرى':'ارتبط جوال آخر بالكمبيوتر','err')}});
   banner(false,false)}
 function apply({k,op,id,no,date,note}){ // على الكمبيوتر. إعادة نفس العملية لا تكررها
-  if(typeof no!=='string'||!valid(no)||!/^(20\d\d-\d\d-\d\d)?$/.test(date)||typeof note!=='string')return {k};
+  if(typeof id!=='string'||typeof no!=='string'||!valid(no)||!/^(20\d\d-\d\d-\d\d)?$/.test(date)||typeof note!=='string')return {k};
   const it=st.items.find(x=>x.id===id),dup=st.items.some(x=>x.no===no&&x.id!==id);
   if(op==='del'){if(it)st.items=st.items.filter(x=>x!==it)}
   else if(dup)return {k,dup:1};
   else if(it)Object.assign(it,{no,date,note});
   else if(op==='add'){st.items.push({id,no,date,note});say(`وصل من الجوال ${no}`,'ok');beep(true)}
   save();render();return {k}}
-function unlink(){link?.close();link=pair=null;st.phone=false;st.out=[];sessionStorage.removeItem(PAIR);save();if($('#qr').open)$('#qr').close();banner()}
+function unlink(){link?.close();link=pair=null;sessionStorage.removeItem(PAIR);
+  if(st.phone){ // ترجع قائمة الجوال السابقة، ومعها ما لم يصل للكمبيوتر حتى لا يضيع
+    const wait=new Set((st.out||[]).filter(x=>x.op!=='del').map(x=>x.id)),own=st.own||[];st.items=[...own,...st.items.filter(x=>wait.has(x.id)&&!own.some(o=>o.no===x.no))]}
+  st.phone=false;delete st.pair;st.out=[];st.own=[];last=null;save();render();if($('#qr').open)$('#qr').close();if($('#old').open)$('#old').close();banner()}
 function joinPhone(){const p=Link.parse(location.hash);if(!p)return;history.replaceState(null,'',location.pathname+location.search);if(!Link.ready)return;
-  sessionStorage.setItem(PAIR,JSON.stringify(p));st.phone=true;st.out=[];for(const it of st.items)emit('add',it);save();connect('phone',p)} // ما صور قبل الربط ينتقل أيضًا
+  if(st.phone&&st.pair?.room===p.room)return connect('phone',p);if(st.phone)unlink();
+  const go=move=>{const old=st.items;st.own=move?[]:old;st.items=move?old:[];st.out=[];st.phone=true;st.pair={...p,t:Date.now()};last=null;if(move)for(const it of old)emit('add',it);save();render();connect('phone',p)};
+  if(!st.items.length)return go(false);
+  $('#old p').textContent=`فيه ${st.items.length} مستند صورتها قبل الربط. إذا بدأت بدونها تبقى محفوظة في الجوال، وترجع بعد الفصل.`;$('#oldMove').onclick=()=>{$('#old').close();go(true)};$('#oldSkip').onclick=()=>{$('#old').close();go(false)};$('#old').showModal()}
 $('#pair').onclick=()=>{const p=pair||Link.make();sessionStorage.setItem(PAIR,JSON.stringify(p));const q=qrcode(0,'M');q.addData(Link.url(p));q.make();const n=q.getModuleCount(),c=document.createElement('canvas');c.width=c.height=(n+8)*8;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.width);x.fillStyle='#000';for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(q.isDark(i,j))x.fillRect((j+4)*8,(i+4)*8,8,8);
   $('#code').replaceChildren(c);$('#qr').showModal();if(!pair)connect('pc',p);else banner(true,link.peer)};
 $('#qr').onclose=()=>{if(pair&&!link?.peer)unlink();else banner(true,link?.peer)};
@@ -88,7 +105,7 @@ function sharp(c){const s=draw(c,c.width*.15,c.height*.15,c.width*.7,c.height*.7
 async function best(){let b,m=-1;for(let i=0;i<3;i++){if(i)await new Promise(r=>setTimeout(r,40));if(!v.videoWidth)break;const c=crop(),s=sharp(c);if(s>m){m=s;b=c}}return b}
 async function loop(id){
   while(id===run){
-    if(document.hidden||$('#dlg').open||$('#miss').open||!v.videoWidth){await new Promise(r=>setTimeout(r,250));continue}
+    if(document.hidden||$('#dlg').open||$('#miss').open||$('#old').open||!v.videoWidth){await new Promise(r=>setTimeout(r,250));continue}
     let c=desk?await best():crop();if(id!==run||!c)return;if(rot)c=turn(c);let r=null;try{if(!desk)r=await read(prep(c,.2,.35),'6');else{zone??=await find(c);if(zone){const z=cut(c,zone);r=await read(prep(z,.2,.35,TH[reads%3]),'6');if(!r?.date)reads++;if(r){c=z;far=0;bad=0}else if(++bad>=3){zone=null;bad=0;if(++far>=2)say('قرب الورقة من الكاميرا قليلًا')}}}}catch(e){stop();return say('توقف القارئ، شغل الكاميرا من جديد','err')}
     if(id!==run)return;
     if(!r){if(Date.now()-seen>GAP){last=null;nos=[];dates=[];$('#frame').className='';if(desk&&!zone)rot=st.rot===undefined?tries%2:tries%5===4?1-st.rot:st.rot}await new Promise(r=>setTimeout(r,30));continue}
@@ -112,7 +129,7 @@ const dlg=$('#dlg');let cur;
 function edit(it){if(dlg.open)return;cur=it;dlg.querySelector('h2').textContent=it?'تعديل المستند':'إدخال يدوي';$('#dNo').value=it?.no||'';$('#dNote').value=it?.note||'';$('#dDate').value=it?.date||'';$('#dErr').textContent='';$('#dDel').hidden=!it;const i=dlg.querySelector('img');i.hidden=!it?.img;if(it?.img)i.src=it.img;$('#fNo').hidden=$('#fDate').hidden=$('#fNote').hidden=false;$('#dOk').textContent='حفظ';mode='edit';dlg.showModal()}
 let mode='edit';
 $('#dOk').onclick=()=>{
-  if(mode==='reset'){st.items=[];st.dateSet=false;st.head.date=today();last=null;save();fill();render();dlg.close();return say('بدأ تسليم جديد')}
+  if(mode==='reset'){st.items=[];st.dateSet=false;st.head.date=today();last=null;save();fill();render();mirror();dlg.close();return say('بدأ تسليم جديد')}
   const no=$('#dNo').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s/g,'');
   if(!valid(no))return $('#dErr').textContent='الرقم لازم يكون 9 أو 10 خانات';
   const d=st.items.find(x=>x.no===no&&x!==cur);if(d)return $('#dErr').textContent=`مكرر: موجود برقم ${pos(no)}`;
@@ -139,7 +156,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)freshDate(
 function fill(){inputs.forEach(i=>i.value=st.head[i.name]||'')}inputs.forEach(i=>i.oninput=()=>{st.head[i.name]=i.value;if(i.name==='date')st.dateSet=!!i.value;save()});
 $('#sort').onchange=e=>{st.sort=e.target.value;save();render()};$('#start').onclick=start;$('#stop').onclick=()=>{stop();say('توقفت الكاميرا')};$('#manual').onclick=()=>edit(null);
 $('#photos').onchange=async e=>{const f=[...e.target.files];e.target.value='';if(f.length)await photos(f)};
-if(Link.ready){$('#pair').hidden=!desk;let p;try{p=JSON.parse(sessionStorage.getItem(PAIR))}catch{}if(Link.parse(location.hash))joinPhone();else if(p&&(desk||st.phone))connect(st.phone?'phone':'pc',p);else st.phone=false}else st.phone=false;
+if(Link.ready){$('#pair').hidden=!desk;let p;try{p=JSON.parse(sessionStorage.getItem(PAIR))}catch{}if(st.phone&&!(st.pair&&Date.now()-st.pair.t<LIFE))unlink();if(Link.parse(location.hash))joinPhone();else if(st.phone)connect('phone',st.pair);else if(p&&desk)connect('pc',p)}else if(st.phone)unlink();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush()});
 let light=false;$('#torch').onclick=()=>stream?.getVideoTracks()[0].applyConstraints({advanced:[{torch:light=!light}]}).catch(()=>{});
 $('#mute').onclick=()=>{st.mute=!st.mute;save();mute();if(!st.mute)beep(true)};mute();

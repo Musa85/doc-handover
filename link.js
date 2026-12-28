@@ -19,7 +19,9 @@ function open(role,pair,on){
   let frozen=false;const hide=()=>{frozen=true;clearTimeout(retry);ws.close()},show=()=>{if(document.hidden)return;frozen=false;wait=1000;go()};
   addEventListener('pagehide',hide);addEventListener('pageshow',show);document.addEventListener('visibilitychange',show);
   go();
-  return {async send(o){const iv=rnd(12),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(role)},await key,enc.encode(JSON.stringify(o))));if(ws.readyState!==1)return false;const m=new Uint8Array(12+c.length);m.set(iv);m.set(c,12);ws.send(m);return true},
+  let sends=Promise.resolve(); // بالترتيب، فلا تسبق رسالة أختها أثناء التشفير
+  const send1=async o=>{const iv=rnd(12),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(role)},await key,enc.encode(JSON.stringify(o))));if(ws.readyState!==1)return false;const m=new Uint8Array(12+c.length);m.set(iv);m.set(c,12);ws.send(m);return true};
+  return {send(o){return sends=sends.then(()=>send1(o)).catch(()=>false)},
     get peer(){return peer},close(){dead=true;clearTimeout(retry);removeEventListener('pagehide',hide);removeEventListener('pageshow',show);document.removeEventListener('visibilitychange',show);clearInterval(ping);ws.close()}}}
 window.Link={make,url,parse,open,ready:!!RELAY&&!!crypto.subtle};
 })();
