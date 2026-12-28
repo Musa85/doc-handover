@@ -1,5 +1,5 @@
 // المحرك (vendor) من ذاكرة الجوال دائمًا. وبقية الصفحة من الشبكة أولًا، فتصل التحديثات للزملاء وحدها، ومن الذاكرة عند انقطاع الإنترنت
-const C='handover-3',CORE=['./','style.css','core.js','export.js','app.js','icon.png','logo.png','manifest.json','vendor/tesseract.min.js','vendor/worker.min.js','vendor/exceljs.min.js','vendor/eng.traineddata.gz'];
+const C='handover-4',CORE=['./','style.css','core.js','export.js','app.js','link.js','vendor/qrcode.js','icon.png','logo.png','manifest.json','vendor/tesseract.min.js','vendor/worker.min.js','vendor/exceljs.min.js','vendor/eng.traineddata.gz'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('handover-')&&x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 const net=q=>fetch(q).then(r=>{if(r.ok){const k=r.clone();caches.open(C).then(c=>c.put(q,k))}return r});

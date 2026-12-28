@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' data: blob:; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' data: blob: wss://handover-link.doc-handover.workers.dev; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self'; form-action 'none'">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#0b6b3a">
 <title>تسليم المستندات</title><link rel="icon" href="icon.png"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="stylesheet" href="style.css"></head>
 <body>
@@ -15,8 +15,9 @@
   <select id="cams" aria-label="الكاميرا" hidden></select>
   <div id="idle"><p id="tip">صوب الإطار على المربع العلوي يسار السند، ويلتقط وحده بلا ضغط.</p><button id="start" class="main">شغل الكاميرا</button></div>
 </section>
+<div id="link" hidden><span></span><button id="unlink">فصل</button></div>
 <p id="status" role="status" aria-live="polite">جاهز</p>
-<div class="row"><button id="stop" hidden>إيقاف الكاميرا</button><label class="btn">من صور<input id="photos" type="file" accept="image/*" multiple></label><button id="manual">+ إدخال يدوي</button></div>
+<div class="row"><button id="stop" hidden>إيقاف الكاميرا</button><label class="btn">من صور<input id="photos" type="file" accept="image/*" multiple></label><button id="pair" hidden>اربط الجوال</button><button id="manual">+ إدخال يدوي</button></div>
 <section id="table">
   <div class="bar"><h2>القائمة</h2><select id="sort" aria-label="الترتيب"><option value="scan">حسب التصوير</option><option value="asc">من الأصغر للأكبر</option><option value="desc">من الأكبر للأصغر</option></select><button id="reset" class="danger">مسح الجدول</button></div>
   <p id="hint" hidden>المس أي رقم لتعديله أو حذفه.</p>
@@ -31,6 +32,7 @@
 </main>
 <footer><button id="xlsx" class="main">Excel</button><button id="pdf" class="main">PDF</button></footer>
 <dialog id="dlg"><form method="dialog"><h2></h2><img alt="صورة السند" hidden><label id="fNo">رقم المستند<input id="dNo" inputmode="numeric" autocomplete="off" dir="ltr"></label><label id="fDate">تاريخ الترحيل<input id="dDate" type="date"></label><label id="fNote">ملاحظة<input id="dNote"></label><p id="dErr"></p><div class="row"><button type="button" id="dOk" class="main">حفظ</button><button type="button" id="dDel" class="danger">حذف</button><button value="x">إلغاء</button></div></form></dialog>
+<dialog id="qr"><form method="dialog"><h2>اربط الجوال</h2><p>افتح كاميرا الجوال وصوبها على الرمز، ثم افتح الرابط الذي يظهر. كل سند تصوره بالجوال ينزل هنا.</p><div id="code"></div><p id="qrState"></p><div class="row"><button value="x">إلغاء</button></div></form></dialog>
 <dialog id="miss"><form method="dialog"><h2>بيانات النموذج ناقصة</h2><p></p><div class="row"><button type="button" id="missFill" class="main">تعبئة البيانات</button><button type="button" id="missGo">صدر بدونها</button></div></form></dialog>
-<script src="vendor/tesseract.min.js"></script><script src="core.js"></script><script src="export.js"></script><script src="app.js"></script>
+<script src="vendor/tesseract.min.js"></script><script src="vendor/qrcode.js"></script><script src="core.js"></script><script src="export.js"></script><script src="link.js"></script><script src="app.js"></script>
 </body></html>

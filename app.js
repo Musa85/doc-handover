@@ -18,16 +18,42 @@ function render(){
 const pos=no=>sorted(st.items,st.sort).findIndex(x=>x.no===no)+1;
 function add(no,img,date=''){
   if(st.items.some(x=>x.no===no)){say(`مكرر: ${no} موجود برقم ${pos(no)}`,'dup');flash(false,no,`موجود برقم ${pos(no)}`,1800);beep(false);return false}
-  st.items.push({no,img,date,note:''});save();render();say(`تمت إضافة ${no}`,'ok');flash(true,no,`${date?date.split('-').reverse().join('/')+' · ':''}العدد ${st.items.length}`);beep(true);return true}
+  const it={no,img,date,note:''};st.items.push(it);emit('add',it);save();render();say(`تمت إضافة ${no}`,'ok');flash(true,no,`${date?date.split('-').reverse().join('/')+' · ':''}العدد ${st.items.length}`);beep(true);return true}
+// ---- الربط بالكمبيوتر: الجوال يرسل، والكمبيوتر يستقبل ويؤكد. وما لم يؤكد يبقى في st.out ويعاد إرساله
+let link,pair;const PAIR='handover-pair',uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,'0')).join('');
+function emit(op,it){it.id??=uid();if(!st.phone)return;(st.out??=[]).push({k:uid(),op,id:it.id,no:it.no,date:it.date||'',note:it.note||''});flush()}
+function flush(){if(link?.peer&&st.out?.length)link.send({ops:st.out.slice(0,20)}).catch(()=>{})}
+function banner(on,peer){const b=$('#link'),n=st.out?.length||0;b.hidden=!pair||(!st.phone&&$('#qr').open);b.classList.toggle('off',!peer);b.querySelector('span').textContent=st.phone?(peer?(n?`يرسل للكمبيوتر… باقي ${n}`:'مرتبط بالكمبيوتر'):`الكمبيوتر غير متصل${n?`، ${n} تنتظر الإرسال`:''}`):(peer?'الجوال مرتبط، صور السندات منه':on?'الجوال غير متصل':'يعيد الاتصال…')}
+function connect(role,p){link?.close();pair=p;let on=false;
+  link=Link.open(role,p,{state(o,peer){on=o;if(role==='pc'){$('#qrState').textContent=o?'ينتظر الجوال…':'يتصل…';if(peer&&$('#qr').open){$('#qr').close();say('ارتبط الجوال','ok')}}banner(o,peer);if(peer&&role==='phone')flush()},
+    msg(m){if(role==='pc')link.send({ack:m.ops.map(apply)});else{const done=new Map(m.ack.map(a=>[a.k,a]));for(const x of st.out)if(done.get(x.k)?.dup&&x.op==='add')say(`${x.no} موجود في الكمبيوتر من قبل`,'dup');st.out=st.out.filter(x=>!done.has(x.k));save();banner(true,link.peer);flush()}},
+    replaced(){unlink();say(role==='pc'?'فتح الربط في صفحة أخرى':'ارتبط جوال آخر بالكمبيوتر','err')}});
+  banner(false,false)}
+function apply({k,op,id,no,date,note}){ // على الكمبيوتر. إعادة نفس العملية لا تكررها
+  if(typeof no!=='string'||!valid(no)||!/^(20\d\d-\d\d-\d\d)?$/.test(date)||typeof note!=='string')return {k};
+  const it=st.items.find(x=>x.id===id),dup=st.items.some(x=>x.no===no&&x.id!==id);
+  if(op==='del'){if(it)st.items=st.items.filter(x=>x!==it)}
+  else if(dup)return {k,dup:1};
+  else if(it)Object.assign(it,{no,date,note});
+  else if(op==='add'){st.items.push({id,no,date,note});say(`وصل من الجوال ${no}`,'ok');beep(true)}
+  save();render();return {k}}
+function unlink(){link?.close();link=pair=null;st.phone=false;st.out=[];sessionStorage.removeItem(PAIR);save();if($('#qr').open)$('#qr').close();banner()}
+function joinPhone(){const p=Link.parse(location.hash);if(!p)return;history.replaceState(null,'',location.pathname+location.search);if(!Link.ready)return;
+  sessionStorage.setItem(PAIR,JSON.stringify(p));st.phone=true;st.out=[];for(const it of st.items)emit('add',it);save();connect('phone',p)} // ما صور قبل الربط ينتقل أيضًا
+$('#pair').onclick=()=>{const p=pair||Link.make();sessionStorage.setItem(PAIR,JSON.stringify(p));const q=qrcode(0,'M');q.addData(Link.url(p));q.make();const n=q.getModuleCount(),c=document.createElement('canvas');c.width=c.height=(n+8)*8;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.width);x.fillStyle='#000';for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(q.isDark(i,j))x.fillRect((j+4)*8,(i+4)*8,8,8);
+  $('#code').replaceChildren(c);$('#qr').showModal();if(!pair)connect('pc',p);else banner(true,link.peer)};
+$('#qr').onclose=()=>{if(pair&&!link?.peer)unlink();else banner(true,link?.peer)};
+$('#unlink').onclick=unlink;addEventListener('hashchange',joinPhone);
 // ---- OCR
 let worker;const engine=()=>worker??=(async()=>{const base=new URL('vendor/',location.href).href;const w=await Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,workerBlobURL:false});return w})().catch(e=>{worker=null;throw e});
 let psm;async function read(c,mode){const w=await engine();if(psm!==mode){await w.setParameters({tessedit_pageseg_mode:mode});psm=mode}return parse((await w.recognize(c)).data.text)}
-function prep(c,fw,fh){const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),a=Core.clean(d.data,c.width,c.height,c.width*fw,c.height*fh);const t=document.createElement('canvas'),o=document.createElement('canvas');for(const k of [t,o]){k.width=c.width;k.height=c.height}t.getContext('2d').putImageData(d,0,0);const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.translate(o.width/2,o.height/2);y.rotate(-a*Math.PI/180);y.drawImage(t,-o.width/2,-o.height/2);o.angle=a*Math.PI/180;return o}
+function prep(c,fw,fh,th){const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),a=Core.clean(d.data,c.width,c.height,c.width*fw,c.height*fh,th);const t=document.createElement('canvas'),o=document.createElement('canvas');for(const k of [t,o]){k.width=c.width;k.height=c.height}t.getContext('2d').putImageData(d,0,0);const y=o.getContext('2d');y.fillStyle='#fff';y.fillRect(0,0,o.width,o.height);y.translate(o.width/2,o.height/2);y.rotate(-a*Math.PI/180);y.drawImage(t,-o.width/2,-o.height/2);o.angle=a*Math.PI/180;return o}
 // اللابتوب على مرحلتين: يجد كلمات العناوين في اللقطة كاملة، ثم يقص المربع وحده من الصورة الأصلية ويكبره ويقرأه
-let tries=0; // كل محاولتين بمقاس أكبر، للورقة البعيدة
+// كل محاولة بتركيبة مختلفة (اتجاه × حساسية × مقاس)، ونبدأ بالتي نجحت آخر مرة. لا تربط اثنتين منها بنفس العداد
+let tries=0,hit=0;
 async function find(c){const w=await engine();if(psm!=='11'){await w.setParameters({tessedit_pageseg_mode:'11'});psm='11'}
-  const small=draw(c,0,0,c.width,c.height,tries++%4<2?Math.min(c.width,1300):1800),p=prep(small,.2,.35),d=(await w.recognize(p,{},{text:true,blocks:true})).data;
-  const words=(d.blocks||[]).flatMap(b=>b.paragraphs.flatMap(q=>q.lines.flatMap(l=>l.words))),z=Core.locate(words);if(!z)return null;
+  const t=st.rot===undefined?tries>>1:tries,k0=(t+hit)%2;tries++;const small=draw(c,0,0,c.width,c.height,(t>>1)%2?1800:Math.min(c.width,1300)),p=prep(small,.2,.35,k0?.88:.8),d=(await w.recognize(p,{},{text:true,blocks:true})).data;
+  const words=(d.blocks||[]).flatMap(b=>b.paragraphs.flatMap(q=>q.lines.flatMap(l=>l.words))),z=Core.locate(words);if(!z)return null;hit=k0;tries=0;
   const k=c.width/small.width;return {x:z.x*k,y:z.y*k,w:z.w*k,h:z.h*k,angle:p.angle}}
 function cut(c,z){const o=document.createElement('canvas');o.width=1300;o.height=Math.round(1300*z.h/z.w);const x=o.getContext('2d'),k=1300/z.w;x.fillStyle='#ddd';x.fillRect(0,0,o.width,o.height);x.imageSmoothingQuality='high';
   x.scale(k,k);x.translate(-z.x,-z.y);x.translate(c.width/2,c.height/2);x.rotate(-z.angle);x.drawImage(c,-c.width/2,-c.height/2);return o}
@@ -41,7 +67,7 @@ const GAP=desk?2500:1200;
 function turn(c){const o=document.createElement('canvas');o.width=c.width;o.height=c.height;const x=o.getContext('2d');x.translate(c.width,c.height);x.rotate(Math.PI);x.drawImage(c,0,0);return o}
 async function listCams(){const l=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'),s=$('#cams');s.hidden=!desk||l.length<2;s.replaceChildren(...l.map((d,i)=>new Option(d.label||'كاميرا '+(i+1),d.deviceId)));s.value=stream?.getVideoTracks()[0].getSettings().deviceId||''}
 $('#cams').onchange=e=>{st.cam=e.target.value;save();stop();start()};
-const v=$('#video');let stream,run=0,last=null,seen=0,zone=null,far=0,vote=null,votes=0,dates=[],lock;
+const v=$('#video');let stream,run=0,last=null,seen=0,zone=null,far=0,bad=0,reads=0,nos=[],dates=[],lock;
 function crop(){ // نفس الإطار الظاهر على الشاشة، بعد حساب object-fit: cover
   const r=v.getBoundingClientRect(),f=$('#frame').getBoundingClientRect(),k=Math[desk?'min':'max'](r.width/v.videoWidth,r.height/v.videoHeight),ox=(v.videoWidth*k-r.width)/2,oy=(v.videoHeight*k-r.height)/2;
   const sw=f.width/k;return draw(v,(f.left-r.left+ox)/k,(f.top-r.top+oy)/k,sw,f.height/k,Math.round(desk?sw:Math.min(1300,Math.max(900,sw))))}
@@ -55,20 +81,25 @@ async function start(){
   $('#idle').hidden=true;$('#frame').hidden=$('#stop').hidden=false;
   const t=stream.getVideoTracks()[0];$('#torch').hidden=!t.getCapabilities?.().torch;t.applyConstraints?.({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
   navigator.wakeLock?.request('screen').then(l=>lock=l).catch(()=>{});say(desk?'مرر السند أمام الكاميرا':'صوب على المربع العلوي يسار السند');loop(++run)}
-function stop(){run++;stream?.getTracks().forEach(t=>t.stop());stream=null;lock?.release?.();$('#idle').hidden=false;$('#start').disabled=false;$('#frame').hidden=$('#stop').hidden=$('#torch').hidden=$('#cams').hidden=true;last=vote=zone=null}
+function stop(){run++;stream?.getTracks().forEach(t=>t.stop());stream=null;lock?.release?.();$('#idle').hidden=false;$('#start').disabled=false;$('#frame').hidden=$('#stop').hidden=$('#torch').hidden=$('#cams').hidden=true;last=zone=null;nos=[];dates=[]}
+// كاميرا اللابتوب: نأخذ ثلاث لقطات متقاربة ونقرأ أوضحها، فلا نضيع الوقت في لقطة مهزوزة
+const TH=[.88,.8,.93]; // حساسية القراءة: تتبدل عند الفشل، وتثبت على التي نجحت مع هذه الكاميرا
+function sharp(c){const s=draw(c,c.width*.15,c.height*.15,c.width*.7,c.height*.7,420),d=s.getContext('2d').getImageData(0,0,s.width,s.height).data,W=s.width*4;let t=0;for(let i=W+4;i<d.length-W-4;i+=8){const k=4*d[i+1]-d[i-3]-d[i+5]-d[i+1-W]-d[i+1+W];t+=k*k}return t}
+async function best(){let b,m=-1;for(let i=0;i<3;i++){if(i)await new Promise(r=>setTimeout(r,40));if(!v.videoWidth)break;const c=crop(),s=sharp(c);if(s>m){m=s;b=c}}return b}
 async function loop(id){
   while(id===run){
     if(document.hidden||$('#dlg').open||$('#miss').open||!v.videoWidth){await new Promise(r=>setTimeout(r,250));continue}
-    let c=crop();if(rot)c=turn(c);let r=null;try{if(!desk)r=await read(prep(c,.2,.35),'6');else{zone??=await find(c);if(zone){const z=cut(c,zone);r=await read(prep(z,.2,.35),'6');if(r){c=z;far=0}else{zone=null;if(++far>=3)say('قرب الورقة من الكاميرا قليلًا')}}}}catch(e){stop();return say('توقف القارئ، شغل الكاميرا من جديد','err')}
+    let c=desk?await best():crop();if(id!==run||!c)return;if(rot)c=turn(c);let r=null;try{if(!desk)r=await read(prep(c,.2,.35),'6');else{zone??=await find(c);if(zone){const z=cut(c,zone);r=await read(prep(z,.2,.35,TH[reads%3]),'6');if(!r?.date)reads++;if(r){c=z;far=0;bad=0}else if(++bad>=3){zone=null;bad=0;if(++far>=2)say('قرب الورقة من الكاميرا قليلًا')}}}}catch(e){stop();return say('توقف القارئ، شغل الكاميرا من جديد','err')}
     if(id!==run)return;
-    if(!r){if(Date.now()-seen>GAP){last=vote=null;$('#frame').className='';if(desk)rot=1-rot}await new Promise(r=>setTimeout(r,30));continue}
-    seen=Date.now();if(desk&&r.date){v.classList.toggle('flip',!!rot);if(+!!st.rot!==rot){st.rot=rot;save()}}
-    if(r.no===last)continue;
-    if(vote!==r.no){vote=r.no;votes=0;dates=[]}votes++;if(r.date)dates.push(r.date);
-    if(votes<2)continue; // الرقم والتاريخ كلاهما بقراءتين متطابقتين، ولا ينزل أحدهما دون الآخر
-    const date=dates.find((d,i)=>dates.indexOf(d)!==i),dup=st.items.some(x=>x.no===r.no);
-    if(!date&&!(dup&&r.labeled)){if(votes>=4&&r.labeled)say(`${r.no}: أظهر Posting Date داخل الإطار`);continue}
-    last=r.no;$('#frame').className=add(r.no,thumb(c),date)?'ok':'dup'}
+    if(!r){if(Date.now()-seen>GAP){last=null;nos=[];dates=[];$('#frame').className='';if(desk&&!zone)rot=st.rot===undefined?tries%2:tries%5===4?1-st.rot:st.rot}await new Promise(r=>setTimeout(r,30));continue}
+    seen=Date.now();if(desk&&r.date){v.classList.toggle('flip',!!rot);if(st.rot!==rot){st.rot=rot;save()}}
+    if(r.no===last){nos=[];dates=[];continue}
+    nos.push(r.no);if(r.date)dates.push(r.date);
+    const no=Core.leader(nos),date=Core.leader(dates); // لا ينزل الرقم دون التاريخ، وكل منهما بقراءتين متطابقتين على الأقل
+    if(!no)continue;
+    if(!date&&!(r.labeled&&st.items.some(x=>x.no===no))){if(nos.length>=4&&!r.date)say(`${no}: أظهر Posting Date داخل الإطار`);continue}
+    nos=[];dates=[];
+    last=no;$('#frame').className=add(no,thumb(c),date||'')?'ok':'dup'}
 }
 // ---- صور جاهزة
 async function photos(files){let ok=0,dup=0,bad=[];const cam=!!stream;if(cam)stop();
@@ -85,8 +116,8 @@ $('#dOk').onclick=()=>{
   const no=$('#dNo').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s/g,'');
   if(!valid(no))return $('#dErr').textContent='الرقم لازم يكون 9 أو 10 خانات';
   const d=st.items.find(x=>x.no===no&&x!==cur);if(d)return $('#dErr').textContent=`مكرر: موجود برقم ${pos(no)}`;
-  const note=$('#dNote').value.trim(),date=$('#dDate').value;if(cur)Object.assign(cur,{no,note,date});else st.items.push({no,note,date});save();render();dlg.close()};
-$('#dDel').onclick=()=>{st.items=st.items.filter(x=>x!==cur);save();render();dlg.close();say(`حذف ${cur.no}`)};
+  const note=$('#dNote').value.trim(),date=$('#dDate').value;if(cur){Object.assign(cur,{no,note,date});emit('set',cur)}else{const it={no,note,date};st.items.push(it);emit('add',it)}save();render();dlg.close()};
+$('#dDel').onclick=()=>{emit('del',cur);st.items=st.items.filter(x=>x!==cur);save();render();dlg.close();say(`حذف ${cur.no}`)};
 $('#dlg form').onsubmit=e=>{if(e.submitter?.value!=='x'){e.preventDefault();$('#dOk').click()}};
 $('#reset').onclick=()=>{mode='reset';dlg.querySelector('h2').textContent=`يمسح ${st.items.length} مستند من هذا الجهاز. تأكد أنك صدرت الملف.`;dlg.querySelector('img').hidden=$('#fNo').hidden=$('#fDate').hidden=$('#fNote').hidden=$('#dDel').hidden=true;$('#dErr').textContent='';$('#dOk').textContent='امسح';dlg.showModal()};
 // ---- التصدير
@@ -108,6 +139,8 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)freshDate(
 function fill(){inputs.forEach(i=>i.value=st.head[i.name]||'')}inputs.forEach(i=>i.oninput=()=>{st.head[i.name]=i.value;if(i.name==='date')st.dateSet=!!i.value;save()});
 $('#sort').onchange=e=>{st.sort=e.target.value;save();render()};$('#start').onclick=start;$('#stop').onclick=()=>{stop();say('توقفت الكاميرا')};$('#manual').onclick=()=>edit(null);
 $('#photos').onchange=async e=>{const f=[...e.target.files];e.target.value='';if(f.length)await photos(f)};
+if(Link.ready){$('#pair').hidden=!desk;let p;try{p=JSON.parse(sessionStorage.getItem(PAIR))}catch{}if(Link.parse(location.hash))joinPhone();else if(p&&(desk||st.phone))connect(st.phone?'phone':'pc',p);else st.phone=false}else st.phone=false;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush()});
 let light=false;$('#torch').onclick=()=>stream?.getVideoTracks()[0].applyConstraints({advanced:[{torch:light=!light}]}).catch(()=>{});
 $('#mute').onclick=()=>{st.mute=!st.mute;save();mute();if(!st.mute)beep(true)};mute();
 freshDate();fill();render();if(!st.head.name)$('#info').open=true;
