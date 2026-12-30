@@ -33,7 +33,7 @@ function mirrored(m){if(m.i===0)parts=[];parts?.push(m);if(!parts||parts.length!
   st.items=l;save();render()}
 function banner(on,peer){const b=$('#link'),n=st.out?.length||0;b.hidden=!pair||(!st.phone&&$('#qr').open);b.classList.toggle('off',!peer);document.body.classList.toggle('linked',!!st.phone);b.querySelector('span').textContent=st.phone?(peer?(n?`يرسل للكمبيوتر… باقي ${n}`:'مرتبط، وهذا جدول الكمبيوتر'):`الكمبيوتر غير متصل${n?`، ${n} تنتظر الإرسال`:''}`):(peer?'الجوال مرتبط، صور السندات منه':on?'الجوال غير متصل':'يعيد الاتصال…')}
 function connect(role,p){link?.close();pair=p;let on=false;
-  link=Link.open(role,p,{state(o,peer){on=o;if(role==='pc'){$('#qrState').textContent=o?'ينتظر الجوال…':'يتصل…';if(peer){snap();if($('#qr').open){$('#qr').close();say('ارتبط الجوال','ok')}}}banner(o,peer);if(peer)flush()},
+  link=Link.open(role,p,{state(o,peer){on=o;if(role==='pc'){$('#qrState').textContent=o?'ينتظر الجوال…':'يتصل…';if(peer){Hit('pair');snap();if($('#qr').open){$('#qr').close();say('ارتبط الجوال','ok')}}}banner(o,peer);if(peer)flush()},
     msg(m){if(role==='pc'){if(!Array.isArray(m.ops))return;const ack=m.ops.map(apply);link.send({ack});if(ack.some(a=>a.dup))snap();return}
       if(m.rows)return mirrored(m);
       const done=new Map(m.ack.map(a=>[a.k,a]));for(const x of st.out)if(done.get(x.k)?.dup&&x.op==='add'){st.items=st.items.filter(i=>i.id!==x.id);say(`${x.no} موجود في الكمبيوتر من قبل`,'dup')}
@@ -92,7 +92,7 @@ async function start(){
   if(!navigator.mediaDevices?.getUserMedia)return say('الكاميرا المباشرة تحتاج رابط https. استعمل «من صور»','err');
   try{ac??=new AudioContext();ac.resume()}catch{} // الجوال لا يسمح بالصوت إلا إذا بدأ من ضغطة زر
   $('#start').disabled=true;say('جاري تجهيز القارئ…');
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{...(desk?st.cam&&{deviceId:{ideal:st.cam}}:{facingMode:{ideal:'environment'}}),width:{ideal:1920},height:{ideal:1080}}});v.srcObject=stream;await v.play();await engine()}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{...(desk?st.cam&&{deviceId:{ideal:st.cam}}:{facingMode:{ideal:'environment'}}),width:{ideal:1920},height:{ideal:1080}}});v.srcObject=stream;await v.play();Hit('use');await engine()}
   catch(e){stop();return say(e.name==='NotAllowedError'?'اسمح للكاميرا من إعدادات المتصفح ثم حاول':'تعذر التشغيل: '+(e.message||e),'err')}
   listCams().catch(()=>{});v.classList.toggle('flip',!!rot);
   $('#idle').hidden=true;$('#frame').hidden=$('#stop').hidden=false;
@@ -133,13 +133,13 @@ $('#dOk').onclick=()=>{
   const no=$('#dNo').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s/g,'');
   if(!valid(no))return $('#dErr').textContent='الرقم لازم يكون 9 أو 10 خانات';
   const d=st.items.find(x=>x.no===no&&x!==cur);if(d)return $('#dErr').textContent=`مكرر: موجود برقم ${pos(no)}`;
-  const note=$('#dNote').value.trim(),date=$('#dDate').value;if(cur){Object.assign(cur,{no,note,date});emit('set',cur)}else{const it={no,note,date};st.items.push(it);emit('add',it)}save();render();dlg.close()};
+  const note=$('#dNote').value.trim(),date=$('#dDate').value;if(cur){Object.assign(cur,{no,note,date});emit('set',cur)}else{const it={no,note,date};st.items.push(it);emit('add',it);Hit('use')}save();render();dlg.close()};
 $('#dDel').onclick=()=>{emit('del',cur);st.items=st.items.filter(x=>x!==cur);save();render();dlg.close();say(`حذف ${cur.no}`)};
 $('#dlg form').onsubmit=e=>{if(e.submitter?.value!=='x'){e.preventDefault();$('#dOk').click()}};
 $('#reset').onclick=()=>{mode='reset';dlg.querySelector('h2').textContent=`يمسح ${st.items.length} مستند من هذا الجهاز. تأكد أنك صدرت الملف.`;dlg.querySelector('img').hidden=$('#fNo').hidden=$('#fDate').hidden=$('#fNote').hidden=$('#dDel').hidden=true;$('#dErr').textContent='';$('#dOk').textContent='امسح';dlg.showModal()};
 // ---- التصدير
 async function out(kind){const b=$('#'+kind);b.disabled=true;try{
-  const blob=await Exporter[kind](sorted(st.items,st.sort),st.head),name=`تسليم المستندات ${st.head.date||today()}.${kind}`,file=new File([blob],name,{type:blob.type});
+  const blob=await Exporter[kind](sorted(st.items,st.sort),st.head);Hit('export');const name=`تسليم المستندات ${st.head.date||today()}.${kind}`,file=new File([blob],name,{type:blob.type});
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);say('تم تجهيز الملف','ok')
 }catch(e){say('تعذر التصدير: '+e.message,'err')}finally{b.disabled=false}}
@@ -161,5 +161,6 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush()});
 let light=false;$('#torch').onclick=()=>stream?.getVideoTracks()[0].applyConstraints({advanced:[{torch:light=!light}]}).catch(()=>{});
 $('#mute').onclick=()=>{st.mute=!st.mute;save();mute();if(!st.mute)beep(true)};mute();
 freshDate();fill();render();if(!st.head.name)$('#info').open=true;
+Hit('open');
 navigator.serviceWorker?.register('sw.js').catch(()=>{});
 })();

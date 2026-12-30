@@ -1,6 +1,9 @@
 // ربط الجوال بالكمبيوتر. المفتاح يولد في الكمبيوتر وينتقل داخل رمز QR (بعد #، فلا يصل لأي خادم)، والوسيط يمرر كلامًا مشفرًا فقط
 (function(){
 const RELAY=location.hostname==='musa85.github.io'?'wss://handover-link.doc-handover.workers.dev':`${location.protocol==='https:'?'wss':'ws'}://${location.host}/relay`; // خارج GitHub: وسيط التجربة المحلي
+// عداد استعمال مجهول: اسم الحدث فقط، بلا معرف للجهاز ولا بيانات. كل حدث مرة في كل فتح للصفحة، وفشله لا يؤثر على شيء
+const sent=new Set();window.Hit=e=>{if(sent.has(e))return;sent.add(e);let d=0;try{const t=new Date().toDateString();if(e==='open'&&localStorage.getItem('hit-day')!==t){localStorage.setItem('hit-day',t);d=1}}catch{}
+  fetch(RELAY.replace(/^ws/,'http')+'/hit',{method:'POST',body:JSON.stringify({e,d,b:navigator.webdriver?1:0}),keepalive:true,credentials:'omit',referrerPolicy:'no-referrer'}).catch(()=>{})};
 const b64=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),un=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const hex=u=>[...u].map(x=>x.toString(16).padStart(2,'0')).join(''),rnd=n=>crypto.getRandomValues(new Uint8Array(n)),enc=new TextEncoder(),dec=new TextDecoder();
 const make=()=>({room:hex(rnd(16)),key:b64(rnd(32))}),url=p=>`${location.origin}${location.pathname}#p=${p.room}.${p.key}`;
