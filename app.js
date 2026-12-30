@@ -129,7 +129,7 @@ const dlg=$('#dlg');let cur;
 function edit(it){if(dlg.open)return;cur=it;dlg.querySelector('h2').textContent=it?'تعديل المستند':'إدخال يدوي';$('#dNo').value=it?.no||'';$('#dNote').value=it?.note||'';$('#dDate').value=it?.date||'';$('#dErr').textContent='';$('#dDel').hidden=!it;const i=dlg.querySelector('img');i.hidden=!it?.img;if(it?.img)i.src=it.img;$('#fNo').hidden=$('#fDate').hidden=$('#fNote').hidden=false;$('#dOk').textContent='حفظ';mode='edit';dlg.showModal()}
 let mode='edit';
 $('#dOk').onclick=()=>{
-  if(mode==='reset'){st.items=[];st.dateSet=false;st.head.date=today();last=null;save();fill();render();mirror();dlg.close();return say('بدأ تسليم جديد')}
+  if(mode==='reset'){window.caches?.delete('pdf-view');st.items=[];st.dateSet=false;st.head.date=today();last=null;save();fill();render();mirror();dlg.close();return say('بدأ تسليم جديد')}
   const no=$('#dNo').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s/g,'');
   if(!valid(no))return $('#dErr').textContent='الرقم لازم يكون 9 أو 10 خانات';
   const d=st.items.find(x=>x.no===no&&x!==cur);if(d)return $('#dErr').textContent=`مكرر: موجود برقم ${pos(no)}`;
@@ -138,11 +138,18 @@ $('#dDel').onclick=()=>{emit('del',cur);st.items=st.items.filter(x=>x!==cur);sav
 $('#dlg form').onsubmit=e=>{if(e.submitter?.value!=='x'){e.preventDefault();$('#dOk').click()}};
 $('#reset').onclick=()=>{mode='reset';dlg.querySelector('h2').textContent=`يمسح ${st.items.length} مستند من هذا الجهاز. تأكد أنك صدرت الملف.`;dlg.querySelector('img').hidden=$('#fNo').hidden=$('#fDate').hidden=$('#fNote').hidden=$('#dDel').hidden=true;$('#dErr').textContent='';$('#dOk').textContent='امسح';dlg.showModal()};
 // ---- التصدير
-async function out(kind){const b=$('#'+kind);b.disabled=true;try{
+// الكمبيوتر يعرض PDF في تبويب جديد، ومنه يطبع أو يحمل. الملف في ذاكرة الجهاز فقط ويقدمه sw.js باسمه الصحيح، وإلا فرابط blob
+async function view(w,blob,name){let url;try{const u=new URL('view/'+encodeURIComponent(name),location.href.split('#')[0]).href;await caches.delete('pdf-view');await (await caches.open('pdf-view')).put(u,new Response(blob,{headers:{'Content-Type':'application/pdf','Content-Disposition':`inline; filename*=UTF-8''${encodeURIComponent(name)}`}}));
+  if(navigator.serviceWorker?.controller){const r=await fetch(u);if(r.ok&&r.headers.get('Content-Type')==='application/pdf')url=u}}catch{}
+  w.location.replace(url||URL.createObjectURL(blob))}
+async function out(kind){const b=$('#'+kind);b.disabled=true;
+  const w=desk&&kind==='pdf'?window.open('about:blank'):null;if(w)try{w.document.title='تسليم المستندات';w.document.body.textContent='يجهز الملف…'}catch{} // يفتح مع الضغطة نفسها، وإلا منعه المتصفح
+  try{
   const blob=await Exporter[kind](sorted(st.items,st.sort),st.head);Hit('export');const name=`تسليم المستندات ${st.head.date||today()}.${kind}`,file=new File([blob],name,{type:blob.type});
+  if(w&&!w.closed){await view(w,blob,name);return say('فتح الملف في تبويب جديد، ومنه تطبع أو تحمل','ok')}
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);say('تم تجهيز الملف','ok')
-}catch(e){say('تعذر التصدير: '+e.message,'err')}finally{b.disabled=false}}
+}catch(e){w?.close();say('تعذر التصدير: '+e.message,'err')}finally{b.disabled=false}}
 const inputs=[...document.querySelectorAll('#info input')];
 // تنبيه قبل التصدير إذا بقيت خانة فارغة في بيانات النموذج
 const miss=$('#miss');let want;const blank=()=>inputs.filter(i=>!i.value.trim());
